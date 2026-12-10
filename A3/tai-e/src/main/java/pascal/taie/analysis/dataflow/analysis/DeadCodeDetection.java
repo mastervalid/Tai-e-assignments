@@ -45,7 +45,10 @@ import pascal.taie.ir.stmt.If;
 import pascal.taie.ir.stmt.Stmt;
 import pascal.taie.ir.stmt.SwitchStmt;
 
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -69,9 +72,62 @@ public class DeadCodeDetection extends MethodAnalysis {
                 ir.getResult(LiveVariableAnalysis.ID);
         // keep statements (dead code) sorted in the resulting set
         Set<Stmt> deadCode = new TreeSet<>(Comparator.comparing(Stmt::getIndex));
-        // TODO - finish me
-        // Your task is to recognize dead code in ir and add it to deadCode
+        Set<Stmt> reachable = new HashSet<>();
+        Deque<Stmt> worklist = new ArrayDeque<>();
+        worklist.add(cfg.getEntry());
+        while (!worklist.isEmpty()) {
+            Stmt stmt = worklist.removeFirst();
+            if (!reachable.add(stmt)) {
+                continue;
+            }
+            for (Edge<Stmt> edge : cfg.getOutEdgesOf(stmt)) {
+                if (isReachableEdge(stmt, edge, constants.getInFact(stmt))) {
+                    worklist.addLast(edge.getTarget());
+                }
+            }
+        }
+
+        for (Stmt stmt : ir) {
+            if (!reachable.contains(stmt)) {
+                deadCode.add(stmt);
+            } else if (stmt instanceof AssignStmt<?, ?> assignStmt
+                    && assignStmt.getLValue() instanceof Var var
+                    && !liveVars.getOutFact(stmt).contains(var)
+                    && hasNoSideEffect(assignStmt.getRValue())) {
+                deadCode.add(stmt);
+            }
+        }
         return deadCode;
+    }
+
+    private static boolean isReachableEdge(Stmt stmt, Edge<Stmt> edge,
+                                           CPFact constants) {
+        if (stmt instanceof If ifStmt) {
+            Value condition = ConstantPropagation.evaluate(
+                    ifStmt.getCondition(), constants);
+            if (condition.isConstant()) {
+                boolean isTrue = condition.getConstant() != 0;
+                if (edge.getKind() == Edge.Kind.IF_TRUE) {
+                    return isTrue;
+                }
+                if (edge.getKind() == Edge.Kind.IF_FALSE) {
+                    return !isTrue;
+                }
+            }
+        } else if (stmt instanceof SwitchStmt switchStmt) {
+            Value value = ConstantPropagation.evaluate(
+                    switchStmt.getVar(), constants);
+            if (value.isConstant()) {
+                int constant = value.getConstant();
+                if (edge.getKind() == Edge.Kind.SWITCH_CASE) {
+                    return edge.getCaseValue() == constant;
+                }
+                if (edge.getKind() == Edge.Kind.SWITCH_DEFAULT) {
+                    return !switchStmt.getCaseValues().contains(constant);
+                }
+            }
+        }
+        return true;
     }
 
     /**

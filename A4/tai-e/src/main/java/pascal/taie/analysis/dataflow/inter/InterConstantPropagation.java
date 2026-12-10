@@ -24,6 +24,7 @@ package pascal.taie.analysis.dataflow.inter;
 
 import pascal.taie.analysis.dataflow.analysis.constprop.CPFact;
 import pascal.taie.analysis.dataflow.analysis.constprop.ConstantPropagation;
+import pascal.taie.analysis.dataflow.analysis.constprop.Value;
 import pascal.taie.analysis.graph.cfg.CFG;
 import pascal.taie.analysis.graph.cfg.CFGBuilder;
 import pascal.taie.analysis.graph.icfg.CallEdge;
@@ -76,37 +77,61 @@ public class InterConstantPropagation extends
 
     @Override
     protected boolean transferCallNode(Stmt stmt, CPFact in, CPFact out) {
-        // TODO - finish me
-        return false;
+        boolean changed = !in.equals(out);
+        if (changed) {
+            out.clear();
+            out.copyFrom(in);
+        }
+        return changed;
     }
 
     @Override
     protected boolean transferNonCallNode(Stmt stmt, CPFact in, CPFact out) {
-        // TODO - finish me
-        return false;
+        return cp.transferNode(stmt, in, out);
     }
 
     @Override
     protected CPFact transferNormalEdge(NormalEdge<Stmt> edge, CPFact out) {
-        // TODO - finish me
-        return null;
+        return out.copy();
     }
 
     @Override
     protected CPFact transferCallToReturnEdge(CallToReturnEdge<Stmt> edge, CPFact out) {
-        // TODO - finish me
-        return null;
+        CPFact result = out.copy();
+        Var lhs = ((Invoke) edge.getSource()).getLValue();
+        if (lhs != null) {
+            result.remove(lhs);
+        }
+        return result;
     }
 
     @Override
     protected CPFact transferCallEdge(CallEdge<Stmt> edge, CPFact callSiteOut) {
-        // TODO - finish me
-        return null;
+        Invoke invoke = (Invoke) edge.getSource();
+        IR calleeIR = edge.getCallee().getIR();
+        CPFact result = new CPFact();
+        for (int i = 0; i < calleeIR.getParams().size(); i++) {
+            Var param = calleeIR.getParam(i);
+            if (ConstantPropagation.canHoldInt(param)) {
+                result.update(param,
+                        callSiteOut.get(invoke.getInvokeExp().getArg(i)));
+            }
+        }
+        return result;
     }
 
     @Override
     protected CPFact transferReturnEdge(ReturnEdge<Stmt> edge, CPFact returnOut) {
-        // TODO - finish me
-        return null;
+        Invoke callSite = (Invoke) edge.getCallSite();
+        Var lhs = callSite.getLValue();
+        CPFact result = new CPFact();
+        if (lhs != null && ConstantPropagation.canHoldInt(lhs)) {
+            Value returnValue = Value.getUndef();
+            for (Var returnVar : edge.getReturnVars()) {
+                returnValue = cp.meetValue(returnValue, returnOut.get(returnVar));
+            }
+            result.update(lhs, returnValue);
+        }
+        return result;
     }
 }

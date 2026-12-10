@@ -42,19 +42,26 @@ public class _2ObjSelector implements ContextSelector {
 
     @Override
     public Context selectContext(CSCallSite callSite, JMethod callee) {
-        // TODO - finish me
-        return null;
+        return callSite.getContext();
     }
 
     @Override
     public Context selectContext(CSCallSite callSite, CSObj recv, JMethod callee) {
-        // TODO - finish me
-        return null;
+        Context recvContext = recv.getContext();
+        Obj recvObject = recv.getObject();
+        return recvContext.getLength() == 0
+                ? ListContext.make(recvObject)
+                : ListContext.make(
+                        recvContext.getElementAt(recvContext.getLength() - 1),
+                        recvObject);
     }
 
     @Override
     public Context selectHeapContext(CSMethod method, Obj obj) {
-        // TODO - finish me
-        return null;
+        Context context = method.getContext();
+        return context.getLength() == 0
+                ? getEmptyContext()
+                : ListContext.make(
+                        context.getElementAt(context.getLength() - 1));
     }
 }

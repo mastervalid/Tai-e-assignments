@@ -43,19 +43,32 @@ public class _2CallSelector implements ContextSelector {
 
     @Override
     public Context selectContext(CSCallSite callSite, JMethod callee) {
-        // TODO - finish me
-        return null;
+        return selectCallContext(callSite);
     }
 
     @Override
     public Context selectContext(CSCallSite callSite, CSObj recv, JMethod callee) {
-        // TODO - finish me
-        return null;
+        return selectCallContext(callSite);
     }
 
     @Override
     public Context selectHeapContext(CSMethod method, Obj obj) {
-        // TODO - finish me
-        return null;
+        return selectLastElement(method.getContext());
+    }
+
+    private Context selectCallContext(CSCallSite callSite) {
+        Context context = callSite.getContext();
+        Invoke invoke = callSite.getCallSite();
+        return context.getLength() == 0
+                ? ListContext.make(invoke)
+                : ListContext.make(
+                        context.getElementAt(context.getLength() - 1), invoke);
+    }
+
+    private Context selectLastElement(Context context) {
+        return context.getLength() == 0
+                ? getEmptyContext()
+                : ListContext.make(
+                        context.getElementAt(context.getLength() - 1));
     }
 }
